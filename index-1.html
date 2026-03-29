@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Gênio das Previsões</title>
+
+<style>
+body { margin:0; font-family:Arial; background:#000; color:#fff; }
+header { background:red; padding:15px; text-align:center; font-size:24px; font-weight:bold; }
+.container { padding:20px; }
+.card { background:#111; border-left:5px solid red; margin-bottom:15px; padding:15px; border-radius:8px; }
+.game { font-size:18px; margin-bottom:10px; font-weight:bold; }
+.prediction { margin:5px 0; padding:8px; background:#222; border-radius:5px; }
+button { background:red; color:#fff; border:none; padding:12px; width:100%; border-radius:5px; font-size:16px; cursor:pointer; margin-bottom:15px; }
+</style>
+
+</head>
+<body>
+
+<header>⚽ Gênio das Previsões</header>
+
+<div class="container">
+<button onclick="buscarJogos()">🔄 Atualizar Jogos</button>
+<div id="jogos"></div>
+</div>
+
+<script>
+
+const API_KEY = "ec7f4ef5f2016111587424e73bfc4b6d";
+
+async function buscarJogos(){
+    const hoje = new Date().toISOString().split("T")[0];
+
+    const res = await fetch(`https://v3.football.api-sports.io/fixtures?date=${hoje}`,{
+        headers:{ "x-apisports-key": API_KEY }
+    });
+
+    const data = await res.json();
+    const div = document.getElementById("jogos");
+    div.innerHTML = "";
+
+    let lista = [];
+
+    for(const jogo of data.response.slice(0,8)){
+
+        const h = await stats(jogo.teams.home.id, jogo.league.id, jogo.league.season);
+        const a = await stats(jogo.teams.away.id, jogo.league.id, jogo.league.season);
+
+        let o15 = limitar((h.scored + a.conceded + a.scored + h.conceded)*10);
+        let o25 = limitar((h.scored + a.scored)*18);
+        let btts = limitar((h.scored*a.conceded + a.scored*h.conceded)*10);
+
+        let score = calcularScore(o15,o25,btts,h,a);
+
+        lista.push({jogo,o15,o25,btts,score});
+    }
+
+    lista.sort((a,b)=>b.score-a.score);
+
+    lista.forEach(item=>{
+        let cor = item.score>80?"green":item.score>70?"orange":"red";
+        let sinal = item.score>75?"🔥 APOSTAR":"⚠️ EVITAR";
+
+        const card = document.createElement("div");
+        card.className="card";
+
+        card.innerHTML = `
+        <div class="game">${item.jogo.teams.home.name} x ${item.jogo.teams.away.name}</div>
+        <div class="prediction">+1.5: ${item.o15}%</div>
+        <div class="prediction">+2.5: ${item.o25}%</div>
+        <div class="prediction">BTTS: ${item.btts}%</div>
+        <div class="prediction" style="background:${cor};font-weight:bold;">
+        SCORE: ${item.score}% → ${sinal}
+        </div>
+        `;
+
+        div.appendChild(card);
+    });
+}
+
+async function stats(team, league, season){
+    const res = await fetch(`https://v3.football.api-sports.io/teams/statistics?team=${team}&league=${league}&season=${season}`,{
+        headers:{ "x-apisports-key": API_KEY }
+    });
+
+    const d = await res.json();
+    const s = d.response;
+
+    return {
+        scored: parseFloat(s.goals.for.average.total)||1,
+        conceded: parseFloat(s.goals.against.average.total)||1,
+        failed: s.failed_to_score.total||0
+    };
+}
+
+function calcularScore(o15,o25,btts,h,a){
+    let base = (o15+o25+btts)/3;
+    let consistencia = 100-(h.failed+a.failed);
+    return limitar(base*0.7 + consistencia*0.3);
+}
+
+function limitar(v){
+    return Math.max(50,Math.min(95,Math.round(v)));
+}
+
+</script>
+
+</body>
+</html>
